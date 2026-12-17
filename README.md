@@ -24,8 +24,3 @@ Five codes in the brief return a different fund. The script fetches both.
 | Axis Bluechip (now Axis Large Cap) | 119092 | HDFC Money Market | 120465 |
 | Kotak Bluechip (now Kotak Large Cap) | 120841 | quant Mid Cap | 120152 |
 
-## Push to GitHub
-Create an empty repository on GitHub, then:
-
-    git remote add origin https://github.com/<you>/mutual-fund-analytics.git
-    git push -u origin main
