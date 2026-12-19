@@ -1,6 +1,7 @@
 
 """Day 1: Mutual Fund Analytics - Data Ingestion and Validation"""
 
+import re
 from pathlib import Path
 import pandas as pd
 
@@ -10,6 +11,7 @@ import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent
 RAW = BASE_DIR / "data" / "raw"
+REPORTS = BASE_DIR / "reports"
 
 
 # --------------------------------------------------
@@ -208,12 +210,14 @@ def validate_amfi_codes(fund_master, nav_history):
     print("\nInvalid or missing Fund Master codes:", invalid_fund)
     print("Invalid or missing NAV History codes:", invalid_nav)
 
-    if (
+    passed = (
         not missing_codes
         and not extra_codes
         and invalid_fund == 0
         and invalid_nav == 0
-    ):
+    )
+
+    if passed:
 
         print("\nSUCCESS: AMFI code validation passed!")
 
@@ -221,7 +225,15 @@ def validate_amfi_codes(fund_master, nav_history):
 
         print("\nWARNING: Data quality issues found in AMFI codes.")
 
-    return missing_codes, extra_codes
+    return {
+        "fund_codes": len(fund_codes),
+        "nav_codes": len(nav_codes),
+        "missing": sorted(missing_codes),
+        "extra": sorted(extra_codes),
+        "invalid_fund": invalid_fund,
+        "invalid_nav": invalid_nav,
+        "passed": passed,
+    }
 
 
 # --------------------------------------------------
@@ -255,7 +267,59 @@ def data_quality_summary(datasets):
 
 
 # --------------------------------------------------
-# 7. MAIN EXECUTION
+# 7. WRITE THE SUMMARY TO reports/data_quality_summary.md
+# --------------------------------------------------
+
+def write_report(datasets, fund_master, performance, validation):
+
+    lines = [
+        "# Day 1 data quality summary",
+        "",
+        f"Loaded {len(datasets)} datasets from `data/raw`.",
+        "",
+        "## Anomalies by dataset",
+        "",
+    ]
+
+    for name, df in datasets.items():
+        notes = anomalies(df)
+        short = re.sub(r"^\d{10,}-([0-9a-f]{8}-)?", "", name)
+        lines.append(
+            f"- **{short}** ({df.shape[0]} rows x {df.shape[1]} columns): "
+            + ("; ".join(notes) if notes else "no anomalies detected")
+        )
+
+    lines += [
+        "",
+        "## Fund master",
+        "",
+        f"- Fund houses: {fund_master['fund_house'].nunique()}",
+        f"- Categories: {fund_master['category'].nunique()}",
+        f"- Sub-categories: {fund_master['sub_category'].nunique()}",
+        f"- Risk categories: {fund_master['risk_category'].nunique()}",
+        f"- Risk grades (scheme performance): {performance['risk_grade'].nunique()}",
+        f"- Unique AMFI codes: {fund_master['amfi_code'].nunique()}",
+        "",
+        "## AMFI code validation",
+        "",
+        f"- Codes in fund_master: {validation['fund_codes']}; "
+        f"in nav_history: {validation['nav_codes']}",
+        f"- Missing from nav_history: {validation['missing'] or 'none'}",
+        f"- In nav_history but not fund_master: {validation['extra'] or 'none'}",
+        f"- Invalid codes: {validation['invalid_fund']} in fund_master, "
+        f"{validation['invalid_nav']} in nav_history",
+        f"- **Result: {'PASS' if validation['passed'] else 'FAIL'}**",
+        "",
+    ]
+
+    REPORTS.mkdir(exist_ok=True)
+    out = REPORTS / "data_quality_summary.md"
+    out.write_text("\n".join(lines), encoding="utf-8")
+    print(f"\nSummary saved to {out}")
+
+
+# --------------------------------------------------
+# 8. MAIN EXECUTION
 # --------------------------------------------------
 
 def main():
@@ -275,13 +339,16 @@ def main():
     )
 
     # Validate AMFI scheme codes
-    validate_amfi_codes(
+    validation = validate_amfi_codes(
         fund_master,
         nav_history
     )
 
     # Print overall quality summary
     data_quality_summary(datasets)
+
+    # Save the summary so it can be shared
+    write_report(datasets, fund_master, performance, validation)
 
     print("\n========== DATA INGESTION COMPLETED ==========")
 
